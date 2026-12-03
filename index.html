@@ -84,6 +84,20 @@ function initCharts(){
  let r=makeChart('rsiChart',135);series.rsi=r.addLineSeries({color:'#c4b5fd',lineWidth:2});r.addLineSeries({color:'#64748b',lineStyle:2}).setData([{time:'2020-01-01',value:70},{time:'2020-01-02',value:70}]);r.addLineSeries({color:'#64748b',lineStyle:2}).setData([{time:'2020-01-01',value:30},{time:'2020-01-02',value:30}]);
  let k=makeChart('kdChart',135);series.k=k.addLineSeries({color:'#fbbf24',lineWidth:2});series.d=k.addLineSeries({color:'#7dd3fc',lineWidth:2});
  Object.values(charts).forEach(c=>{let ro=new ResizeObserver(()=>c.applyOptions({width:c.chartElement().clientWidth}));ro.observe(c.chartElement())});
+p.subscribeClick(param=>{
+ if(param.time==null)return;
+ const x=bars.find(v=>{
+  if(typeof v.time==='string' && typeof param.time==='object'){
+   const t=param.time;
+   return v.time===`${t.year}-${String(t.month).padStart(2,'0')}-${String(t.day).padStart(2,'0')}`;
+  }
+  return v.time===param.time;
+ });
+ if(!x)return;
+ $('lastClose').textContent=fmt(x.close);
+ $('ohlc').textContent=`開 ${fmt(x.open)}　高 ${fmt(x.high)}　低 ${fmt(x.low)}　收 ${fmt(x.close)}`;
+ $('volText').textContent='成交量：'+x.volume.toLocaleString('zh-TW');
+});
 }
 function ema(a,n){let out=[],x=2/(n+1);a.forEach((v,i)=>out.push(i?v*x+out[i-1]*(1-x):v));return out}
 function sma(a,n){return a.map((_,i)=>i+1<n?null:a.slice(i-n+1,i+1).reduce((x,y)=>x+y,0)/n)}
