@@ -1,0 +1,9 @@
+{
+  "name": "看盤助手 V2",
+  "short_name": "看盤助手",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "lang": "zh-Hant"
+}
