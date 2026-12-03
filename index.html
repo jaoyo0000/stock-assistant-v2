@@ -105,7 +105,7 @@ async function load(){
  try{
   let u=new URL(db.workerUrl.replace(/\/$/,'')+'/api/candles');u.searchParams.set('symbol',symbol);u.searchParams.set('timeframe',tf);u.searchParams.set('from',start);u.searchParams.set('to',end);
   let res=await fetch(u);let json=await res.json();if(!res.ok)throw new Error(json.error||('HTTP '+res.status));
-  let raw=Array.isArray(json)?json:(json.data||json.candles||[]);bars=raw.map(x=>({time:toTime(x.date||x.time,tf),open:+x.open,high:+x.high,low:+x.low,close:+x.close,volume:+x.volume||0})).filter(x=>x.time&&x.close>0).sort((a,b)=>a.time-b.time);
+  let raw=Array.isArray(json)?json:(json.data||json.candles||[]);bars=raw.map(x=>({time:toTime(x.date||x.time,tf),open:+x.open,high:+x.high,low:+x.low,close:+x.close,volume:+x.volume||0})).filter(x=>x.time&&x.close>0).sort((a,b)=>a.time<b.time?-1:a.time>b.time?1:0);
   if(!bars.length)throw new Error('API 有回應，但沒有可用 K 線資料；請檢查回傳格式或日期範圍。');
   draw();$('dataStamp').textContent='更新 '+new Date().toLocaleTimeString('zh-TW');$('status').textContent='載入成功：'+bars.length+' 筆資料。';
  }catch(e){$('status').textContent='載入失敗：'+e.message}
