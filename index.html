@@ -85,7 +85,6 @@ function initCharts(){
  let k=makeChart('kdChart',135);series.k=k.addLineSeries({color:'#fbbf24',lineWidth:2});series.d=k.addLineSeries({color:'#7dd3fc',lineWidth:2});
  Object.values(charts).forEach(c=>{let ro=new ResizeObserver(()=>c.applyOptions({width:c.chartElement().clientWidth}));ro.observe(c.chartElement())});
 p.subscribeClick(param=>{
-  console.log('K線點擊事件觸發', param);
  if(param.time==null)return;
  const x=bars.find(v=>{
   if(typeof v.time==='string' && typeof param.time==='object'){
