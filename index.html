@@ -25,11 +25,12 @@ header,main{max-width:1100px;margin:auto}header{padding:16px 2px 12px;display:fl
 <section id="home">
 <div class="panel">
 <div class="row"><div><div class="muted small">目前標的</div><div class="section" id="symbolTitle">00995A</div></div><span class="tag" id="dataStamp">尚未載入</span></div>
-<div class="row"><div><div class="big" id="lastClose">—</div><div class="small muted" id="ohlc">開高低收：—</div></div><div class="small muted" id="volText">成交量：—</div></div>
+<div class="row"><div><div class="small muted" id="candleTime">最新 K 棒</div><div class="big" id="lastClose">—</div><div class="small muted" id="ohlc">開高低收：—</div></div><div class="small muted" id="volText">成交量：—</div></div>
 <div class="toolbar">
 <select id="symbolSelect" aria-label="股票代號"></select>
 <select id="timeframe"><option value="D">日 K</option><option value="60">60 分</option><option value="15">15 分</option><option value="5">5 分</option></select>
 <button class="btn" id="refresh">更新行情</button>
+<button class="btn secondary" id="latestCandle">回到最新</button>
 </div>
 <div class="workspace">
 <div>
@@ -94,6 +95,25 @@ p.subscribeClick(param=>{
   return v.time===param.time;
  });
  if(!x)return;
+
+ let tf=$('timeframe').value;
+ let displayTime;
+
+ if(tf==='D'){
+  displayTime=String(x.time).slice(0,10)+' 日 K';
+ }else{
+  displayTime=new Date(x.time*1000).toLocaleString('zh-TW',{
+   timeZone:'Asia/Taipei',
+   year:'numeric',
+   month:'2-digit',
+   day:'2-digit',
+   hour:'2-digit',
+   minute:'2-digit',
+   hour12:false
+  })+' K';
+ }
+
+ $('candleTime').textContent='查看歷史：'+displayTime;
  $('lastClose').textContent=fmt(x.close);
  $('ohlc').textContent=`開 ${fmt(x.open)}　高 ${fmt(x.high)}　低 ${fmt(x.low)}　收 ${fmt(x.close)}`;
  $('volText').textContent='成交量：'+x.volume.toLocaleString('zh-TW');
@@ -145,6 +165,33 @@ function renderLists(){
 }
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));['home','watch','portfolio','settings'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.tab));if(b.dataset.tab==='home')Object.values(charts).forEach(c=>c.timeScale().fitContent())});
 $('refresh').onclick=load;$('symbolSelect').onchange=e=>{db.selected=e.target.value;save();load()};$('timeframe').onchange=load;
+ $('latestCandle').onclick=()=>{
+ if(!bars.length)return;
+ const x=bars[bars.length-1];
+ let tf=$('timeframe').value;
+ let displayTime;
+
+ if(tf==='D'){
+  displayTime=String(x.time).slice(0,10)+' 日 K';
+ }else{
+  displayTime=new Date(x.time*1000).toLocaleString('zh-TW',{
+   timeZone:'Asia/Taipei',
+   year:'numeric',
+   month:'2-digit',
+   day:'2-digit',
+   hour:'2-digit',
+   minute:'2-digit',
+   hour12:false
+  })+' K';
+ }
+
+ $('candleTime').textContent='最新 K 棒：'+displayTime;
+ $('lastClose').textContent=fmt(x.close);
+ $('ohlc').textContent=`開 ${fmt(x.open)}　高 ${fmt(x.high)}　低 ${fmt(x.low)}　收 ${fmt(x.close)}`;
+ $('volText').textContent='成交量：'+x.volume.toLocaleString('zh-TW');
+
+ Object.values(charts).forEach(c=>c.timeScale().fitContent());
+};
 $('addStock').onclick=()=>{let s=$('newSymbol').value.trim().toUpperCase();if(!/^[A-Z0-9]{4,6}$/.test(s))return alert('請輸入有效股票代號');if(db.stocks.some(x=>x.symbol===s))return alert('已存在');db.stocks.push({symbol:s,name:$('newName').value.trim()});db.selected=s;$('newSymbol').value='';$('newName').value='';save();load()};
 $('watchList').onclick=e=>{if(e.target.dataset.pick){db.selected=e.target.dataset.pick;save();document.querySelector('[data-tab="home"]').click();load()}if(e.target.dataset.del){let s=e.target.dataset.del;if(!confirm('刪除 '+s+'？'))return;db.stocks=db.stocks.filter(x=>x.symbol!==s);delete db.positions[s];db.selected=db.stocks[0]?.symbol||'';save()}};
 $('savePosition').onclick=()=>{let s=$('pSymbol').value,l=Number($('pLots').value),c=Number($('pCost').value);if(!s||l<0||!(c>0))return alert('請確認張數與成本');db.positions[s]={lots:l,cost:c};save()};
