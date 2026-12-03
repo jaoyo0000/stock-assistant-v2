@@ -122,7 +122,7 @@ function draw(){
  $('ma5').textContent=fmt(ind.ma5.at(-1)||0);$('ma20').textContent=fmt(ind.ma20.at(-1)||0);$('dif').textContent=fmt(ind.dif.at(-1));$('rsi').textContent=fmt(ind.rsi.at(-1),1);$('kval').textContent=fmt(ind.ks.at(-1),1);$('dval').textContent=fmt(ind.ds.at(-1),1);
 }
 function renderLists(){
- $('symbolSelect').innerHTML=db.stocks.map(s=>`<option value="${s.symbol}" ${s.symbol===db.selected?'selected':''}>${s.symbol} ${s.name||''}</option>`).join('');
+ $('symbolSelect').innerHTML=db.stocks.map(s=>`<option value="${s.symbol}" ${s.symbol===db.selected?'selected':''}>${s.name&&s.name!==s.symbol?s.symbol+' '+s.name:s.symbol}</option>`).join('');
  $('pSymbol').innerHTML=db.stocks.map(s=>`<option>${s.symbol}</option>`).join('');
  $('watchList').innerHTML=db.stocks.map(s=>`<div class="listitem row"><span><b>${s.symbol}</b> <span class="small muted">${s.name||''}</span></span><span><button class="btn secondary" data-pick="${s.symbol}">查看</button> <button class="btn danger" data-del="${s.symbol}">刪除</button></span></div>`).join('');
  $('positions').innerHTML=Object.entries(db.positions||{}).map(([s,p])=>`<div class="listitem"><b>${s}</b>　${p.lots} 張　均價 ${fmt(p.cost)} 元</div>`).join('')||'<span class="muted small">尚未設定持倉</span>';
