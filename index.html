@@ -14,6 +14,32 @@ header,main{max-width:1100px;margin:auto}header{padding:16px 2px 12px;display:fl
 .tabs,.toolbar,.actions{display:flex;gap:8px;overflow:auto;padding:7px 0 12px}.tab,.btn,select,input{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);padding:10px 12px;font-size:13px}.tab{white-space:nowrap;color:var(--muted)}.tab.active{background:#1c3851;color:#dff5ff;border-color:#3c7699}
 .panel{background:linear-gradient(145deg,var(--panel),#101a2a);border:1px solid var(--line);border-radius:16px;padding:13px;margin-bottom:11px}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.metric{background:var(--panel2);padding:10px;border-radius:11px}.metric b{display:block;font-size:16px;margin-top:4px}.small{font-size:11px}.big{font-size:30px;font-weight:800;margin:7px 0}.section{font-size:14px;font-weight:700;margin-bottom:10px}.btn{background:#256184;border:0;font-weight:650}.btn.secondary{background:#24344a;border:1px solid #38506d}.btn.danger{background:#512635}.btn:disabled{opacity:.5}label{display:block;color:var(--muted);font-size:11px;margin:9px 0 5px}input,select{width:100%;min-width:0}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.chartbox{width:100%;height:310px}.indicatorbox{width:100%;height:135px;margin-top:9px}.status{font-size:12px;color:var(--gold);line-height:1.5}.positive{color:var(--green)}.negative{color:var(--red)}.hidden{display:none!important}.listitem{padding:10px 0;border-bottom:1px solid var(--line)}.listitem:last-child{border:0}.bottom{position:fixed;bottom:0;left:0;right:0;background:#0b1220ee;border-top:1px solid var(--line);padding:9px 12px calc(9px + env(safe-area-inset-bottom));text-align:center;color:var(--muted);font-size:10px}
 @media(min-width:760px){.grid{grid-template-columns:repeat(4,1fr)}.workspace{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(270px,.8fr);gap:11px}.formgrid{grid-template-columns:repeat(4,1fr)}}
+/* 首頁行情工具列緊湊化 */
+.toolbar #symbolSelect,
+.toolbar #timeframe{
+ flex:0 0 20%;
+ width:20%;
+ min-width:0;
+ height:26px;
+ padding:4px 5px;
+ font-size:11px;
+}
+
+ /* 被選取的技術指標 */
+.metric.selected{
+ border:2px solid #fbbf24;
+ box-shadow:0 0 8px #fbbf2466;
+}
+ 
+.toolbar #refresh,
+.toolbar #latestCandle{
+ flex:1 1 0;
+ min-width:0;
+ height:26px;
+ padding:4px 5px;
+ font-size:12px;
+ white-space:nowrap;
+}
 </style>
 </head>
 <body>
@@ -42,9 +68,16 @@ header,main{max-width:1100px;margin:auto}header{padding:16px 2px 12px;display:fl
 </div>
 <div>
 <div class="panel"><b class="section">技術指標摘要</b><div class="grid">
-<div class="metric"><span class="small muted">MA5</span><b id="ma5">—</b></div><div class="metric"><span class="small muted">MA20</span><b id="ma20">—</b></div>
-<div class="metric"><span class="small muted">MACD DIF</span><b id="dif">—</b></div><div class="metric"><span class="small muted">RSI</span><b id="rsi">—</b></div>
-<div class="metric"><span class="small muted">K 值</span><b id="kval">—</b></div><div class="metric"><span class="small muted">D 值</span><b id="dval">—</b></div>
+<div class="metric" id="card-ma5"><span class="small muted">MA5</span><b id="ma5">—</b></div>
+<div class="metric" id="card-ma10"><span class="small muted">MA10</span><b id="ma10">—</b></div>
+<div class="metric" id="card-ma20"><span class="small muted">MA20</span><b id="ma20">—</b></div>
+<div class="metric" id="card-ma60"><span class="small muted">MA60</span><b id="ma60">—</b></div>
+<div class="metric" id="card-dif"><span class="small muted">MACD DIF</span><b id="dif">—</b></div>
+<div class="metric" id="card-dea"><span class="small muted">MACD DEA</span><b id="dea">—</b></div>
+<div class="metric" id="card-osc"><span class="small muted">MACD 柱狀體</span><b id="osc">—</b></div>
+<div class="metric" id="card-rsi"><span class="small muted">RSI</span><b id="rsi">—</b></div>
+<div class="metric" id="card-kval"><span class="small muted">K 值</span><b id="kval">—</b></div>
+<div class="metric" id="card-dval"><span class="small muted">D 值</span><b id="dval">—</b></div>
 </div></div>
 <div class="panel"><b class="section">持倉速覽</b><div id="positionBrief" class="small muted">尚未設定持倉</div></div>
 <div class="panel"><b class="section">資料狀態</b><div id="status" class="status">尚未載入行情。按「更新行情」開始查詢。</div><p class="small muted">本版本使用歷史 K 線 API。分 K 與日 K 成交量單位依 Fugle 回傳定義，請勿直接混用。</p></div>
@@ -95,7 +128,11 @@ p.subscribeClick(param=>{
   return v.time===param.time;
  });
  if(!x)return;
-
+ 
+ showIndicators(bars.indexOf(x));
+ 
+ series.candle.setData(bars.map((bar,index)=>index===bars.indexOf(x)?{...bar,color:'#fbbf24',borderColor:'#fbbf24',wickColor:'#fbbf24'}:bar));
+ 
  let tf=$('timeframe').value;
  let displayTime;
 
@@ -127,6 +164,28 @@ function indicators(a){
  let K=50,D=50,ks=[],ds=[];a.forEach((x,i)=>{let w=a.slice(Math.max(0,i-8),i+1),lo=Math.min(...w.map(z=>z.low)),hi=Math.max(...w.map(z=>z.high)),rsv=hi===lo?50:(x.close-lo)/(hi-lo)*100;K=(2*K+rsv)/3;D=(2*D+K)/3;ks.push(K);ds.push(D)});
  return {close,dif,dea,osc,rsi,ks,ds,ma5:sma(close,5),ma10:sma(close,10),ma20:sma(close,20),ma60:sma(close,60)}
 }
+ function showIndicators(i){
+ if(!bars.length)return;
+
+ const ind=indicators(bars);
+
+ $('ma5').textContent=ind.ma5[i]==null?'—':fmt(ind.ma5[i]);
+ $('ma10').textContent=ind.ma10[i]==null?'—':fmt(ind.ma10[i]);
+ $('ma20').textContent=ind.ma20[i]==null?'—':fmt(ind.ma20[i]);
+ $('ma60').textContent=ind.ma60[i]==null?'—':fmt(ind.ma60[i]);
+
+ $('dif').textContent=fmt(ind.dif[i],3);
+ $('dea').textContent=fmt(ind.dea[i],3);
+ $('osc').textContent=fmt(ind.osc[i],3);
+
+ $('rsi').textContent=fmt(ind.rsi[i],1);
+ $('kval').textContent=fmt(ind.ks[i],1);
+ $('dval').textContent=fmt(ind.ds[i],1);
+
+ ['ma5','ma10','ma20','ma60','dif','dea','osc','rsi','kval','dval'].forEach(id=>{
+  $('card-'+id).classList.add('selected');
+ });
+}
 function toTime(s,tf){
  if(tf==='D') return String(s).slice(0,10);
  const ms=Date.parse(s);
@@ -153,7 +212,7 @@ function draw(){
  series.rsi.setData(fmtLine(ind.rsi));series.k.setData(fmtLine(ind.ks));series.d.setData(fmtLine(ind.ds));
  Object.values(charts).forEach(c=>c.timeScale().fitContent());
  let last=a.at(-1);$('symbolTitle').textContent=db.selected;$('lastClose').textContent=fmt(last.close);$('ohlc').textContent=`開 ${fmt(last.open)}　高 ${fmt(last.high)}　低 ${fmt(last.low)}　收 ${fmt(last.close)}`;$('volText').textContent='成交量：'+last.volume.toLocaleString('zh-TW');
- $('ma5').textContent=fmt(ind.ma5.at(-1)||0);$('ma20').textContent=fmt(ind.ma20.at(-1)||0);$('dif').textContent=fmt(ind.dif.at(-1));$('rsi').textContent=fmt(ind.rsi.at(-1),1);$('kval').textContent=fmt(ind.ks.at(-1),1);$('dval').textContent=fmt(ind.ds.at(-1),1);
+ showIndicators(a.length-1);
 }
 function renderLists(){
  $('symbolSelect').innerHTML=db.stocks.map(s=>`<option value="${s.symbol}" ${s.symbol===db.selected?'selected':''}>${s.name&&s.name!==s.symbol?s.symbol+' '+s.name:s.symbol}</option>`).join('');
@@ -168,6 +227,9 @@ $('refresh').onclick=load;$('symbolSelect').onchange=e=>{db.selected=e.target.va
  $('latestCandle').onclick=()=>{
  if(!bars.length)return;
  const x=bars[bars.length-1];
+
+ showIndicators(bars.length-1);
+ series.candle.setData(bars.map((bar,index)=>index===bars.length-1?{...bar,color:'#fbbf24',borderColor:'#fbbf24',wickColor:'#fbbf24'}:bar));
  let tf=$('timeframe').value;
  let displayTime;
 
