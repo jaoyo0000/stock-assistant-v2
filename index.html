@@ -110,7 +110,27 @@ function fmt(v,n=2){return Number(v).toLocaleString('zh-TW',{minimumFractionDigi
 function chartOpts(el,height){return {width:el.clientWidth,height,layout:{background:{color:'#121d2e'},textColor:'#9aabc0'},grid:{vertLines:{color:'#1d2b3e'},horzLines:{color:'#1d2b3e'}},rightPriceScale:{borderColor:'#26364c'},timeScale:{borderColor:'#26364c',timeVisible:true,secondsVisible:false},crosshair:{mode:0}}}
 let charts={},series={};
 function makeChart(id,h){let el=$(id);let c=LightweightCharts.createChart(el,chartOpts(el,h));charts[id]=c;return c}
-function initCharts(){
+ function syncCrosshair(index){
+ if(!bars.length || index<0)return;
+
+ const t=bars[index].time;
+ const ind=indicators(bars);
+
+ const targets=[
+  [charts.priceChart,series.candle,bars[index].close],
+  [charts.volumeChart,series.volume,Math.max(0,bars[index].volume)],
+  [charts.macdChart,series.dif,ind.dif[index]],
+  [charts.rsiChart,series.rsi,ind.rsi[index]],
+  [charts.kdChart,series.k,ind.ks[index]]
+ ];
+
+ targets.forEach(([chart,s,value])=>{
+  if(Number.isFinite(value)){
+   chart.setCrosshairPosition(value,t,s);
+  }
+ });
+}
+ function initCharts(){
  if(!window.LightweightCharts){$('status').textContent='圖表套件載入失敗，請確認網路連線。';return}
  let p=makeChart('priceChart',310);series.candle=p.addCandlestickSeries({upColor:'#fb7185',downColor:'#34d399',borderUpColor:'#fb7185',borderDownColor:'#34d399',wickUpColor:'#fb7185',wickDownColor:'#34d399'});['5','10','20','60'].forEach(n=>series['ma'+n]=p.addLineSeries({lineWidth:1,priceLineVisible:false,lastValueVisible:false})); 
  let v=makeChart('volumeChart',135);series.volume=v.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:''});v.priceScale('').applyOptions({scaleMargins:{top:.1,bottom:0}});
@@ -130,6 +150,7 @@ p.subscribeClick(param=>{
  if(!x)return;
  
  showIndicators(bars.indexOf(x));
+ syncCrosshair(bars.indexOf(x));
  
  series.candle.setData(bars.map((bar,index)=>index===bars.indexOf(x)?{...bar,color:'#fbbf24',borderColor:'#fbbf24',wickColor:'#fbbf24'}:bar));
  
@@ -229,6 +250,7 @@ $('refresh').onclick=load;$('symbolSelect').onchange=e=>{db.selected=e.target.va
  const x=bars[bars.length-1];
 
  showIndicators(bars.length-1);
+  syncCrosshair(bars.length-1);
  series.candle.setData(bars.map((bar,index)=>index===bars.length-1?{...bar,color:'#fbbf24',borderColor:'#fbbf24',wickColor:'#fbbf24'}:bar));
  let tf=$('timeframe').value;
  let displayTime;
