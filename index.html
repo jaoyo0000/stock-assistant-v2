@@ -136,17 +136,47 @@ let liveReconnectAttempts=0;
 let liveManuallyClosed=false;
 
 function connectLiveStream(){
+
+ const symbol=db.selected || '00995A';
+
  if(
- liveSocket &&
- (
-  liveSocket.readyState===WebSocket.OPEN ||
-  liveSocket.readyState===WebSocket.CONNECTING
- )
-)return;
+  liveSocket &&
+  liveSymbol===symbol &&
+  (
+   liveSocket.readyState===WebSocket.OPEN ||
+   liveSocket.readyState===WebSocket.CONNECTING
+  )
+ ){
+  return;
+ }
 
  liveManuallyClosed=false;
 
- const symbol=db.selected || '00995A';
+ clearTimeout(liveReconnectTimer);
+ liveReconnectTimer=null;
+
+ if(liveSocket){
+
+  liveSocket.onclose=null;
+  liveSocket.onmessage=null;
+  liveSocket.onerror=null;
+
+  liveSocket.close();
+  liveSocket=null;
+
+ }
+
+ liveConnected=false;
+ liveSymbol=symbol;
+ liveMinuteBars=[];
+ liveCandle=null;
+ liveReconnectAttempts=0;
+ 
+ $('streamStatus').textContent='即時行情：準備連線…';
+ 
+ $('livePrice').textContent='—';
+ $('liveChange').textContent='漲跌 —';
+ $('liveVolume').textContent='—';
 
  const url=new URL(db.workerUrl);
  url.protocol=url.protocol==='https:'?'wss:':'ws:';
@@ -234,8 +264,12 @@ function connectLiveStream(){
  };
 
  liveSocket.onerror=error=>{
+  liveConnected=false;
+
+  $('streamStatus').textContent='即時行情：連線錯誤';
+
   console.error('即時行情連線錯誤：',error);
- };
+};
 
  liveSocket.onclose=()=>{
  liveConnected=false;
@@ -265,16 +299,61 @@ function connectLiveStream(){
  };
 }
 
-function updatePreviousClose(){
- if(!bars.length)return;
+async function updatePreviousClose(symbol){
 
- const dailyBars=bars.filter(
-  bar=>typeof bar.time==='string' && bar.time.length>=10
- );
+ previousClose=null;
 
- if(dailyBars.length>=2){
-  previousClose=dailyBars[dailyBars.length-2].close;
+ try{
+
+  const now=new Date();
+  const end=now.toISOString().slice(0,10);
+  const start=new Date(
+   now.getTime()-30*86400000
+  ).toISOString().slice(0,10);
+
+  const u=new URL(
+   db.workerUrl.replace(/\/$/,'')+'/api/candles'
+  );
+
+  u.searchParams.set('symbol',symbol);
+  u.searchParams.set('timeframe','D');
+  u.searchParams.set('from',start);
+  u.searchParams.set('to',end);
+
+  const res=await fetch(u);
+  const json=await res.json();
+
+  if(!res.ok){
+   throw new Error(json.error||('HTTP '+res.status));
+  }
+
+  const raw=Array.isArray(json)
+   ?json
+   :(json.data||json.candles||[]);
+
+  const dailyBars=raw
+   .map(x=>({
+    date:String(x.date||x.time||'').slice(0,10),
+    close:+x.close
+   }))
+   .filter(x=>x.date && x.close>0)
+   .sort((a,b)=>a.date.localeCompare(b.date));
+
+  if(dailyBars.length>=2){
+   previousClose=dailyBars[dailyBars.length-2].close;
+  }
+
+ }catch(error){
+
+  previousClose=null;
+
+  console.error(
+   '前一交易日收盤價取得失敗：',
+   error
+  );
+
  }
+
 }
  
  function applyLiveCandles(){
@@ -399,9 +478,15 @@ function updatePreviousClose(){
 
    $('liveChange').textContent=
     `${change>=0?'+':''}${change.toFixed(2)} (${percent>=0?'+':''}${percent.toFixed(2)}%)`;
-
+   
    $('liveChange').style.color=
     change>0?'#fb7185':change<0?'#34d399':'#ffffff';
+  
+  }else{
+
+   $('liveChange').textContent='漲跌計算中…';
+   $('liveChange').style.color='#ffffff';
+
   }
  }
 
@@ -555,6 +640,7 @@ async function load(){
   
   if(!bars.length)throw new Error('API 有回應，但沒有可用 K 線資料；請檢查回傳格式或日期範圍。');
   draw();$('dataStamp').textContent='更新 '+new Date().toLocaleTimeString('zh-TW');$('status').textContent='載入成功：'+bars.length+' 筆資料。';
+  connectLiveStream();
  }catch(e){$('status').textContent='載入失敗：'+e.message}
  finally{$('refresh').disabled=false}
 }
