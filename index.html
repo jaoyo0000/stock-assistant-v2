@@ -56,6 +56,20 @@ header,main{max-width:1100px;margin:auto}header{padding:16px 2px 12px;display:fl
 <div class="panel">
 <div class="row"><div><div class="muted small">目前標的</div><div class="section" id="symbolTitle">00995A</div></div><span class="tag" id="dataStamp">尚未載入</span></div>
 <div class="row"><div><div class="small muted" id="candleTime">最新 K 棒</div><div class="big" id="lastClose">—</div><div class="small muted" id="ohlc">開高低收：—</div></div><div class="small muted" id="volText">成交量：—</div></div>
+
+<div class="row" id="liveQuotePanel" style="margin-top:10px;align-items:flex-end">
+ <div>
+  <div class="small muted">即時成交價</div>
+  <div class="big" id="livePrice">—</div>
+  <div class="small" id="liveChange">漲跌 —</div>
+ </div>
+ <div style="text-align:right">
+  <div class="small muted">即時累計成交量</div>
+  <div class="section" id="liveVolume">—</div>
+  <div class="small muted" id="streamStatus">即時行情：尚未連線</div>
+ </div>
+</div>
+ 
 <div class="toolbar">
 <select id="symbolSelect" aria-label="股票代號"></select>
 <select id="timeframe"><option value="D">日 K</option><option value="60">60 分</option><option value="15">15 分</option><option value="5">5 分</option></select>
@@ -108,7 +122,295 @@ const $=id=>document.getElementById(id);
 const fresh={stocks:[{symbol:'00995A',name:'00995A'}],positions:{},workerUrl:DEFAULT_WORKER,selected:'00995A'};
 let db;try{db=JSON.parse(localStorage.getItem('stock-helper-v2'))||structuredClone(fresh)}catch{db=JSON.parse(JSON.stringify(fresh))}
 db.stocks=db.stocks?.length?db.stocks:fresh.stocks;db.workerUrl=db.workerUrl||DEFAULT_WORKER;db.selected=db.selected||db.stocks[0].symbol;
+
 let bars=[];
+
+let liveSocket=null;
+let liveSymbol=null;
+let liveConnected=false;
+let previousClose=null;
+let liveCandle=null;
+let liveMinuteBars=[];
+let liveReconnectTimer=null;
+let liveReconnectAttempts=0;
+let liveManuallyClosed=false;
+
+function connectLiveStream(){
+ if(
+ liveSocket &&
+ (
+  liveSocket.readyState===WebSocket.OPEN ||
+  liveSocket.readyState===WebSocket.CONNECTING
+ )
+)return;
+
+ liveManuallyClosed=false;
+
+ const symbol=db.selected || '00995A';
+
+ const url=new URL(db.workerUrl);
+ url.protocol=url.protocol==='https:'?'wss:':'ws:';
+ url.pathname='/api/stream';
+ url.search='';
+ url.searchParams.set('symbol',symbol);
+
+ $('streamStatus').textContent='即時行情：連線中…';
+
+ liveSocket=new WebSocket(url.toString());
+
+ liveSocket.onopen=()=>{
+  liveConnected=true;
+  liveReconnectAttempts=0;
+  $('streamStatus').textContent='即時行情：已連線';
+  console.log('即時行情 WebSocket 已連線');
+ };
+
+ liveSocket.onmessage=event=>{
+  try{
+   const msg=JSON.parse(event.data);
+
+   console.log('即時行情資料：',msg);
+
+   if(
+    (msg.event==='snapshot'||msg.event==='data') &&
+    msg.channel==='trades'
+   ){
+    updateLiveTrade(msg.data);
+   }
+   
+   if(msg.channel==='candles'){
+    
+    if(msg.event==='snapshot'){
+     
+     liveMinuteBars=Array.isArray(msg.data?.data)
+      ?msg.data.data
+      :[];
+     console.log(
+      '已取得當日 1 分 K：',
+      liveMinuteBars.length,
+      liveMinuteBars
+     );
+
+     applyLiveCandles();
+     
+    }
+    
+    if(msg.event==='data' && msg.data){
+     
+     const candle=msg.data;
+     
+     const index=liveMinuteBars.findIndex(
+      x=>x.date===candle.date
+     );
+     
+     if(index>=0){
+      liveMinuteBars[index]=candle;
+     }else{
+      liveMinuteBars.push(candle);
+     }
+     
+     liveMinuteBars.sort(
+      (a,b)=>String(a.date).localeCompare(String(b.date))
+     );
+     
+     console.log('即時 1 分 K 已更新：',candle);
+
+     applyLiveCandles();
+    
+    }
+   }
+   
+   if(msg.event==='authenticated'){
+    console.log('富果認證成功');
+   }
+
+   if(msg.event==='subscribed'){
+    console.log('行情訂閱成功：',msg.data);
+   }
+
+  }catch(error){
+   console.error('行情訊息解析失敗：',error);
+  }
+ };
+
+ liveSocket.onerror=error=>{
+  console.error('即時行情連線錯誤：',error);
+ };
+
+ liveSocket.onclose=()=>{
+ liveConnected=false;
+
+ $('streamStatus').textContent='即時行情：連線中斷';
+
+ console.log('即時行情 WebSocket 已關閉');
+
+ if(!liveManuallyClosed){
+  liveReconnectAttempts++;
+
+  const delay=Math.min(
+   30000,
+   1000*Math.pow(2,Math.min(liveReconnectAttempts-1,5))
+  );
+
+  $('streamStatus').textContent=
+   `即時行情：${Math.round(delay/1000)} 秒後重新連線`;
+
+  clearTimeout(liveReconnectTimer);
+
+  liveReconnectTimer=setTimeout(()=>{
+   liveSocket=null;
+   connectLiveStream();
+   },delay);
+  }
+ };
+}
+
+function updatePreviousClose(){
+ if(!bars.length)return;
+
+ const dailyBars=bars.filter(
+  bar=>typeof bar.time==='string' && bar.time.length>=10
+ );
+
+ if(dailyBars.length>=2){
+  previousClose=dailyBars[dailyBars.length-2].close;
+ }
+}
+ 
+ function applyLiveCandles(){
+
+ const tf=$('timeframe').value;
+
+ if(!liveMinuteBars.length)return;
+
+ if(!['1','5','15','60','D'].includes(tf))return;
+
+ const groups=new Map();
+
+ liveMinuteBars.forEach(x=>{
+
+  const date=String(x.date||'');
+  if(!date)return;
+
+  const d=new Date(date);
+  if(!Number.isFinite(d.getTime()))return;
+
+  const day=date.slice(0,10);
+
+  let key,time;
+
+  if(tf==='D'){
+
+   key=day;
+   time=day;
+
+  }else{
+
+   const minutes=d.getHours()*60+d.getMinutes();
+   const period=Number(tf);
+
+   const bucket=Math.floor((minutes-540)/period);
+   const startMinutes=540+bucket*period;
+
+   if(bucket<0)return;
+
+   const hh=String(Math.floor(startMinutes/60)).padStart(2,'0');
+   const mm=String(startMinutes%60).padStart(2,'0');
+
+   const startDate=new Date(
+    `${day}T${hh}:${mm}:00+08:00`
+   );
+
+   key=String(Math.floor(startDate.getTime()/1000));
+   time=Number(key);
+
+  }
+
+  if(!groups.has(key)){
+
+   groups.set(key,{
+    time,
+    open:Number(x.open),
+    high:Number(x.high),
+    low:Number(x.low),
+    close:Number(x.close),
+    volume:Number(x.volume)||0
+   });
+
+  }else{
+
+   const bar=groups.get(key);
+
+   bar.high=Math.max(bar.high,Number(x.high));
+   bar.low=Math.min(bar.low,Number(x.low));
+   bar.close=Number(x.close);
+   bar.volume+=Number(x.volume)||0;
+
+  }
+
+ });
+
+ const updates=[...groups.values()];
+
+ if(!updates.length)return;
+
+ updates.forEach(update=>{
+
+  const index=bars.findIndex(
+   x=>x.time===update.time
+  );
+
+  if(index>=0){
+   bars[index]=update;
+  }else{
+   bars.push(update);
+  }
+
+ });
+
+ bars.sort((a,b)=>
+  a.time<b.time?-1:a.time>b.time?1:0
+ );
+
+ draw();
+
+ console.log(
+  '即時 K 棒已整合：',
+  tf,
+  '分鐘／日 K',
+  updates[updates.length-1]
+ );
+
+}
+ 
+ 
+ function updateLiveTrade(data){
+ if(!data)return;
+
+ const price=Number(data.price);
+ const volume=Number(data.volume);
+
+ if(Number.isFinite(price)){
+  $('livePrice').textContent=price.toFixed(2);
+
+  if(previousClose>0){
+   const change=price-previousClose;
+   const percent=change/previousClose*100;
+
+   $('liveChange').textContent=
+    `${change>=0?'+':''}${change.toFixed(2)} (${percent>=0?'+':''}${percent.toFixed(2)}%)`;
+
+   $('liveChange').style.color=
+    change>0?'#fb7185':change<0?'#34d399':'#ffffff';
+  }
+ }
+
+ if(Number.isFinite(volume)){
+  $('liveVolume').textContent=
+   volume.toLocaleString('en-US');
+ }
+} 
+ 
 function save(){localStorage.setItem('stock-helper-v2',JSON.stringify(db));renderLists()}
 function fmt(v,n=2){return Number(v).toLocaleString('zh-TW',{minimumFractionDigits:n,maximumFractionDigits:n})}
 function chartOpts(el,height){return {width:el.clientWidth,height,layout:{background:{color:'#121d2e'},textColor:'#9aabc0'},grid:{vertLines:{color:'#1d2b3e'},horzLines:{color:'#1d2b3e'}},rightPriceScale:{borderColor:'#26364c'},timeScale:{borderColor:'#26364c',timeVisible:true,secondsVisible:false},crosshair:{mode:0}}}
@@ -249,6 +551,8 @@ async function load(){
   let u=new URL(db.workerUrl.replace(/\/$/,'')+'/api/candles');u.searchParams.set('symbol',symbol);u.searchParams.set('timeframe',tf);u.searchParams.set('from',start);u.searchParams.set('to',end);
   let res=await fetch(u);let json=await res.json();if(!res.ok)throw new Error(json.error||('HTTP '+res.status));
   let raw=Array.isArray(json)?json:(json.data||json.candles||[]);bars=raw.map(x=>({time:toTime(x.date||x.time,tf),open:+x.open,high:+x.high,low:+x.low,close:+x.close,volume:+x.volume||0})).filter(x=>x.time&&x.close>0).sort((a,b)=>a.time<b.time?-1:a.time>b.time?1:0);
+  await updatePreviousClose(symbol);
+  
   if(!bars.length)throw new Error('API 有回應，但沒有可用 K 線資料；請檢查回傳格式或日期範圍。');
   draw();$('dataStamp').textContent='更新 '+new Date().toLocaleTimeString('zh-TW');$('status').textContent='載入成功：'+bars.length+' 筆資料。';
  }catch(e){$('status').textContent='載入失敗：'+e.message}
