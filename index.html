@@ -20,9 +20,11 @@ header,main{max-width:1100px;margin:auto}header{padding:16px 2px 12px;display:fl
  flex:0 0 20%;
  width:20%;
  min-width:0;
- height:26px;
+ height:52px;
  padding:4px 5px;
- font-size:11px;
+ font-size:15px;
+ text-align:center;
+ text-align-last:center;
 }
 
  /* 被選取的技術指標 */
@@ -35,11 +37,13 @@ header,main{max-width:1100px;margin:auto}header{padding:16px 2px 12px;display:fl
 .toolbar #latestCandle{
  flex:1 1 0;
  min-width:0;
- height:26px;
+ height:52px;
  padding:4px 5px;
- font-size:12px;
+ font-size:15px;
+ text-align:center;
  white-space:nowrap;
 }
+ 
 </style>
 </head>
 <body>
@@ -130,6 +134,29 @@ function makeChart(id,h){let el=$(id);let c=LightweightCharts.createChart(el,cha
   }
  });
 }
+
+let syncingTimeScale=false;
+
+function syncTimeScale(){
+ Object.values(charts).forEach(chart=>{
+  chart.timeScale().subscribeVisibleLogicalRangeChange(range=>{
+   if(syncingTimeScale || !range)return;
+
+   syncingTimeScale=true;
+
+   try{
+    Object.values(charts).forEach(other=>{
+     if(other!==chart){
+      other.timeScale().setVisibleLogicalRange(range);
+     }
+    });
+   }finally{
+    syncingTimeScale=false;
+   }
+  });
+ });
+}
+ 
  function initCharts(){
  if(!window.LightweightCharts){$('status').textContent='圖表套件載入失敗，請確認網路連線。';return}
  let p=makeChart('priceChart',310);series.candle=p.addCandlestickSeries({upColor:'#fb7185',downColor:'#34d399',borderUpColor:'#fb7185',borderDownColor:'#34d399',wickUpColor:'#fb7185',wickDownColor:'#34d399'});['5','10','20','60'].forEach(n=>series['ma'+n]=p.addLineSeries({lineWidth:1,priceLineVisible:false,lastValueVisible:false})); 
@@ -138,6 +165,8 @@ function makeChart(id,h){let el=$(id);let c=LightweightCharts.createChart(el,cha
  let r=makeChart('rsiChart',135);series.rsi=r.addLineSeries({color:'#c4b5fd',lineWidth:2});r.addLineSeries({color:'#64748b',lineStyle:2}).setData([{time:'2020-01-01',value:70},{time:'2020-01-02',value:70}]);r.addLineSeries({color:'#64748b',lineStyle:2}).setData([{time:'2020-01-01',value:30},{time:'2020-01-02',value:30}]);
  let k=makeChart('kdChart',135);series.k=k.addLineSeries({color:'#fbbf24',lineWidth:2});series.d=k.addLineSeries({color:'#7dd3fc',lineWidth:2});
  Object.values(charts).forEach(c=>{let ro=new ResizeObserver(()=>c.applyOptions({width:c.chartElement().clientWidth}));ro.observe(c.chartElement())});
+  syncTimeScale();
+  
 p.subscribeClick(param=>{
  if(param.time==null)return;
  const x=bars.find(v=>{
