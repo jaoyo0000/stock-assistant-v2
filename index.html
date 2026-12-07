@@ -72,7 +72,16 @@ header,main{max-width:1100px;margin:auto}header{padding:16px 2px 12px;display:fl
  
 <div class="toolbar">
 <select id="symbolSelect" aria-label="股票代號"></select>
-<select id="timeframe"><option value="D">日 K</option><option value="60">60 分</option><option value="15">15 分</option><option value="5">5 分</option></select>
+
+ <select id="timeframe">
+ <option value="M">月 K</option>
+ <option value="D">日 K</option>
+ <option value="60">60 分</option>
+ <option value="15">15 分</option>
+ <option value="5">5 分</option>
+ <option value="1">1 分</option>
+</select>
+ 
 <button class="btn" id="refresh">更新行情</button>
 <button class="btn secondary" id="latestCandle">回到最新</button>
 </div>
