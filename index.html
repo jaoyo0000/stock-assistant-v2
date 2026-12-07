@@ -498,7 +498,68 @@ async function updatePreviousClose(symbol){
  
 function save(){localStorage.setItem('stock-helper-v2',JSON.stringify(db));renderLists()}
 function fmt(v,n=2){return Number(v).toLocaleString('zh-TW',{minimumFractionDigits:n,maximumFractionDigits:n})}
-function chartOpts(el,height){return {width:el.clientWidth,height,layout:{background:{color:'#121d2e'},textColor:'#9aabc0'},grid:{vertLines:{color:'#1d2b3e'},horzLines:{color:'#1d2b3e'}},rightPriceScale:{borderColor:'#26364c'},timeScale:{borderColor:'#26364c',timeVisible:true,secondsVisible:false},crosshair:{mode:0}}}
+
+function chartOpts(el,height){
+ return {
+  width:el.clientWidth,
+  height,
+
+  layout:{
+   background:{color:'#121d2e'},
+   textColor:'#9aabc0'
+  },
+
+  grid:{
+   vertLines:{color:'#1d2b3e'},
+   horzLines:{color:'#1d2b3e'}
+  },
+
+  rightPriceScale:{
+   borderColor:'#26364c'
+  },
+
+  timeScale:{
+   borderColor:'#26364c',
+   timeVisible:true,
+   secondsVisible:false,
+
+   tickMarkFormatter:(time)=>{
+
+    if(typeof time==='number'){
+
+     return new Date(time*1000).toLocaleTimeString(
+      'zh-TW',
+      {
+       timeZone:'Asia/Taipei',
+       hour:'2-digit',
+       minute:'2-digit',
+       hour12:false
+      }
+     );
+
+    }
+
+    if(typeof time==='string'){
+     return time.slice(0,10);
+    }
+
+    if(typeof time==='object' && time!==null){
+
+     return `${time.year}/${String(time.month).padStart(2,'0')}/${String(time.day).padStart(2,'0')}`;
+
+    }
+
+    return '';
+
+   }
+  },
+
+  crosshair:{
+   mode:0
+  }
+ };
+}
+ 
 let charts={},series={};
 function makeChart(id,h){let el=$(id);let c=LightweightCharts.createChart(el,chartOpts(el,h));charts[id]=c;return c}
  function syncCrosshair(index){
